@@ -36,7 +36,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -49,7 +49,7 @@ jobs:
       # An organization package only accepts pushes from the workflows of the repositories listed under its "Manage Actions access" (github.com/orgs/yldm-ai/packages/container/<name>/settings). forma-server and forma-website (the `website` job below) are created by this workflow's first push, which links them to this repository and grants it access; the image has a name of its own because ghcr.io/yldm-tech/forma belonged to the retired Next.js release's workflow and refused this one (`denied: permission_denied: write_package`); that package was deleted on 2026-10-25.
       # A package the first push creates is private: it inherits the repository's access but not its visibility. Self-hosters pull forma-server without credentials, so after the first successful run, and before RELEASE_MOVE_LATEST is set to true, an org admin sets ghcr.io/yldm-ai/forma-server to Public (its package settings, Danger Zone > Change visibility); the last step refuses to move `stable` and `latest` until an anonymous pull of the release works. forma-website only needs the same when something without a pull secret is to pull it.
       - name: Log in to ghcr.io
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.0.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.0.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -204,7 +204,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -215,7 +215,7 @@ jobs:
           persist-credentials: false
 
       - name: Log in to ghcr.io
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.0.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.0.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
