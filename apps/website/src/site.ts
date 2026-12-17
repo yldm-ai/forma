@@ -1,7 +1,7 @@
 // The site's fixed facts: where it lives, which locales and pages it has, which paths it may never claim, and what the build-time switches are. Everything that emits a URL reads it from here.
 
 export const SITE_ORIGIN = "https://forma.yldm.ai";
-export const GITHUB_URL = "https://github.com/yldm-tech/forma";
+export const GITHUB_URL = "https://github.com/yldm-ai/forma";
 export const SECURITY_POLICY_URL = `${GITHUB_URL}/blob/main/SECURITY.md`;
 export const SECURITY_EMAIL = "security@yldm.ai";
 export const MCP_URL = `${SITE_ORIGIN}/api/mcp`;

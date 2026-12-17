@@ -43,7 +43,7 @@ const UpdateNotice = ({ organizationId }: { organizationId: string }) => {
   }
   return (
     <a
-      href="https://github.com/yldm-tech/forma/releases"
+      href="https://github.com/yldm-ai/forma/releases"
       target="_blank"
       rel="noopener noreferrer"
       className="m-2 flex items-center gap-x-4 rounded-lg border border-slate-200 bg-slate-100 p-2 text-sm text-slate-800 hover:border-slate-300 hover:bg-slate-200">

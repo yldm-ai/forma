@@ -6,7 +6,7 @@ Discover a myriad of ways to leave your mark on Forma — whether it's by squash
 
 ## 🐛 Issue Hunters
 
-Did you stumble upon a bug? Encountered a hiccup in deployment? Perhaps you have some user feedback to share? Your quickest route to help us out is by [raising an issue](https://github.com/yldm-tech/forma/issues/new/choose). We're on standby to respond swiftly.
+Did you stumble upon a bug? Encountered a hiccup in deployment? Perhaps you have some user feedback to share? Your quickest route to help us out is by [raising an issue](https://github.com/yldm-ai/forma/issues/new/choose). We're on standby to respond swiftly.
 
 ## 💡 Feature Architects
 

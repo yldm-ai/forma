@@ -104,7 +104,7 @@ const stubServer = () =>
 /** The security tip's link, to the GitHub page where Forma publishes its security advisories. */
 const securityTipLink = () =>
   document.querySelector<HTMLAnchorElement>(
-    'a[href="https://github.com/yldm-tech/forma/security/advisories"]'
+    'a[href="https://github.com/yldm-ai/forma/security/advisories"]'
   );
 
 /** The page on an instance with or without file storage, self-hosted or on Forma Cloud, both already known as the settings shell would have loaded them. */

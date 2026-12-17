@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping make Forma accessible to everyone. Please fill in as much as you can — see [ACCESSIBILITY.md](https://github.com/yldm-tech/forma/blob/main/ACCESSIBILITY.md) for context.
+        Thanks for helping make Forma accessible to everyone. Please fill in as much as you can — see [ACCESSIBILITY.md](https://github.com/yldm-ai/forma/blob/main/ACCESSIBILITY.md) for context.
   - type: textarea
     id: summary
     attributes:

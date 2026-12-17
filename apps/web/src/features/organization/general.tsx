@@ -45,7 +45,7 @@ import { TwoFactorRequirementCard } from "./two-factor-requirement";
 import { EmailCustomizationCard } from "./whitelabel/email-customization-card";
 
 /** The GitHub page where Forma publishes its security advisories; its Watch menu subscribes to them and to the releases that ship the fixes. */
-const SECURITY_ADVISORIES_URL = "https://github.com/yldm-tech/forma/security/advisories";
+const SECURITY_ADVISORIES_URL = "https://github.com/yldm-ai/forma/security/advisories";
 
 /** forma2's SecurityListTip, shown self-hosted to owners, who run the instance and decide when it is upgraded: how to be told about security fixes. forma2 pointed at a mailing list that Forma does not have; the fixes are announced as GitHub security advisories and releases instead. */
 const SecurityListTip = () => (
