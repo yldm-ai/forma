@@ -150,9 +150,9 @@ describe("sitemap, robots and redirects", () => {
 
   it("writes one exact-match location per redirect, with and without a trailing slash", () => {
     const conf = buildRedirectsConf([
-      { from: "/github", to: "https://github.com/yldm-tech/forma", status: 302 },
+      { from: "/github", to: "https://github.com/yldm-ai/forma", status: 302 },
     ]);
-    expect(conf).toContain('location = /github { return 302 "https://github.com/yldm-tech/forma"; }');
-    expect(conf).toContain('location = /github/ { return 302 "https://github.com/yldm-tech/forma"; }');
+    expect(conf).toContain('location = /github { return 302 "https://github.com/yldm-ai/forma"; }');
+    expect(conf).toContain('location = /github/ { return 302 "https://github.com/yldm-ai/forma"; }');
   });
 });

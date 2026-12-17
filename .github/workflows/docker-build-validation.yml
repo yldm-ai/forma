@@ -447,7 +447,7 @@ jobs:
           test "$(status /form-builder)" = "301"
           test "$(status /signup)" = "302"
           test "$(location /signup)" = "http://localhost:8080/#get-forma"
-          test "$(location /github)" = "https://github.com/yldm-tech/forma"
+          test "$(location /github)" = "https://github.com/yldm-ai/forma"
 
           asset="$(curl -s http://localhost:8080/ | grep -o '/_site/assets/main-[^"]*\.js' | head -n 1)"
           curl -sI "http://localhost:8080$asset" | grep -iF 'cache-control: public, max-age=31536000, immutable'

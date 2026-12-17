@@ -10,9 +10,9 @@
 #
 # then `docker compose up -d`. Every image runs the same binary: `forma serve` answers on :3000, `forma worker` runs the background jobs, `forma migrate` applies the schema before either starts, and `forma authz schema apply` writes the authorization schema into SpiceDB. Booleans are 1 or 0; AUTHZED_ENABLED and AUTHZED_INSECURE also take true and false.
 
-# Pin a release (FORMA_IMAGE_REF=ghcr.io/yldm-tech/forma-server:<version>) for reproducible upgrades.
+# Pin a release (FORMA_IMAGE_REF=ghcr.io/yldm-ai/forma-server:<version>) for reproducible upgrades.
 x-forma-image: &forma-image
-  image: ${FORMA_IMAGE_REF:-ghcr.io/yldm-tech/forma-server:latest}
+  image: ${FORMA_IMAGE_REF:-ghcr.io/yldm-ai/forma-server:latest}
 
 # The password goes into a URL: set POSTGRES_PASSWORD_URL_ENCODED as well when it contains characters that need escaping. A `?schema=public` suffix, a Prisma option, is not needed: the server drops it from DATABASE_URL and MIGRATE_DATABASE_URL.
 x-forma-database: &forma-database

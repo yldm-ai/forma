@@ -15,7 +15,7 @@ set -euo pipefail
 FORMA_DIR="${FORMA_DIR:-forma}"
 FORMA_REF="${FORMA_REF:-stable}"
 FORMA_SOURCE_DIR="${FORMA_SOURCE_DIR:-}"
-FORMA_RAW_URL="https://raw.githubusercontent.com/yldm-tech/forma/${FORMA_REF}/deploy/docker"
+FORMA_RAW_URL="https://raw.githubusercontent.com/yldm-ai/forma/${FORMA_REF}/deploy/docker"
 
 # The files the stack is made of; docker-compose.yml mounts the two scripts.
 FORMA_STACK_FILES="docker-compose.yml authzed-postgres-bootstrap.sh rustfs-init.sh"
