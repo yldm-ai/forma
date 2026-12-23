@@ -2,7 +2,7 @@ module github.com/yldm-tech/forma/apps/server
 
 go 1.26.10
 
-toolchain go1.27.5
+toolchain go1.26.12
 
 require (
 	cloud.google.com/go/auth v0.24.8
