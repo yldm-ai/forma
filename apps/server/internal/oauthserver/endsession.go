@@ -236,7 +236,7 @@ func (h *Handler) trustedOrigin(r *http.Request) bool {
 
 // hintClientID is the client an id_token_hint was issued to, Better Auth's getHintClientId: a string aud, else azp, else the only audience. The token is only read to name the client; nothing is granted on it.
 func hintClientID(hint string) string {
-	jws, err := jose.ParseSigned(hint, []jose.SignatureAlgorithm{jose.EdDSA, jose.RS256, jose.ES256})
+	jws, err := jose.ParseSignedCompact(hint, []jose.SignatureAlgorithm{jose.EdDSA, jose.RS256, jose.ES256})
 	if err != nil {
 		return ""
 	}

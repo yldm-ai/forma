@@ -44,7 +44,7 @@ var ErrKeysUnavailable = errors.New("signing keys are unavailable")
 
 // Verify returns the claims of a valid access token for the MCP resource.
 func (v *TokenVerifier) Verify(ctx context.Context, token string) (*AccessTokenClaims, error) {
-	jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.EdDSA})
+	jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{jose.EdDSA})
 	if err != nil {
 		return nil, fmt.Errorf("parse access token: %w", err)
 	}
