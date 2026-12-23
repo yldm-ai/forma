@@ -685,8 +685,8 @@ func (x *TextSummaries) forget(ctx context.Context, key string, raw []byte) {
 func (x *TextSummaries) Purge(ctx context.Context, surveyID uuid.UUID) {
 	iter := x.cache.Scan(ctx, 0, textKeyPrefix(surveyID)+"*", 100).Iterator()
 	var keys []string
-	for iter.Next(ctx) {
-		keys = append(keys, iter.Val())
+	for key := range iter.Vals(ctx) {
+		keys = append(keys, key)
 	}
 	err := iter.Err()
 	if err == nil && len(keys) > 0 {

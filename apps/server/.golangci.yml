@@ -1,7 +1,10 @@
 version: "2"
 
 run:
-  timeout: 5m
+  # The type-aware linters compile every dependency first, so a run whose build cache is cold — CI
+  # after a Go patch bump or a dependency update, which key the cache — spends most of its budget
+  # there and finished 5m07s over the old 5m limit, reporting its findings and then failing anyway.
+  timeout: 15m
 
 linters:
   default: standard

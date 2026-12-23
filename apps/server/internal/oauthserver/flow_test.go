@@ -63,7 +63,7 @@ func TestAuthorizationCodeFlow(t *testing.T) {
 		!slices.Equal(claims.Audience, []string{resource, issuer + "/oauth2/userinfo"}) || claims.Expiry-claims.IssuedAt != 900 {
 		t.Fatalf("claims %+v", claims)
 	}
-	jws, err := jose.ParseSigned(access, []jose.SignatureAlgorithm{jose.EdDSA})
+	jws, err := jose.ParseSignedCompact(access, []jose.SignatureAlgorithm{jose.EdDSA})
 	if err != nil || jws.Signatures[0].Protected.ExtraHeaders[jose.HeaderType] != "at+jwt" {
 		t.Fatalf("access token header: %v %+v", err, jws)
 	}
