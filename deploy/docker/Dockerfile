@@ -7,7 +7,7 @@
 # Both build stages run on the builder's own platform. The web build is platform independent, and Go cross-compiles, so a multi-platform build needs no emulation.
 
 ARG NODE_IMAGE=node:24.14.0-alpine3.23@sha256:7fddd9ddeae8196abf4a3ef2de34e11f7b1a722119f91f28ddf1e99dcafdf114
-ARG GO_IMAGE=golang:1.26.10-alpine3.23@sha256:0525c952defebc693cdaf62cdf43afa32be5a7f377e99260642ea19c240c708e
+ARG GO_IMAGE=golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13@sha256:034df5c1737e8241f6ed6423a12e720ee0f6d6f088609ee172f98f6f2166ef5d
 
 # ---- web: the SPA, the survey page and the SDK bundles (`make web`) ----

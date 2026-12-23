@@ -2,6 +2,8 @@ module github.com/yldm-tech/forma/apps/server
 
 go 1.26.10
 
+toolchain go1.27.5
+
 require (
 	cloud.google.com/go/auth v0.24.8
 	github.com/authzed/authzed-go v1.11.0
