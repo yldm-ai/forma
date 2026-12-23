@@ -104,6 +104,8 @@ for (const viewport of Object.keys(VIEWPORTS) as Viewport[]) {
         await expect(survey.getByRole("textbox", { name: DEFAULT_QUESTION })).toBeVisible();
         // The question renders under the loading overlay, which then fades out over 300 ms; axe measures contrast against whatever is painted, so a scan mid-fade reports the overlay's half-transparent "powered by". Scan once the overlay is display: none.
         await expect(survey.getByText("powered by", { exact: true })).toBeHidden();
+        // That wait only covers a page the server painted no title over: under a paint the overlay renders neither "powered by" nor spinner, and toBeHidden passes at once on an element that was never there. So wait for the paint itself, which fades on the same 300 ms transition and is removed when it ends (linksurvey/firstpaint.go, survey-page/lib/first-paint.ts); a scan before then reports its fading title, or the card under its fading white, as low contrast.
+        await expect(survey.locator("#forma-first-paint")).toHaveCount(0);
         await expectOnlyKnownViolations(survey, "survey", viewport);
         // The ending card, after an answer.
         await survey.getByRole("textbox", { name: DEFAULT_QUESTION }).fill("Accessible enough");

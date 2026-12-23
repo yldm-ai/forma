@@ -64,7 +64,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
@@ -291,8 +291,8 @@ jobs:
           fi
 
           curl -fsS http://localhost:3000/health/ready | jq -e '.status == "ok" and .main_database == true'
-          # The SPA (served under /app, which the root redirects to) and the SDK bundles are embedded.
-          curl -fsS http://localhost:3000/app/ | grep -qi '<!doctype html>'
+          # The SPA (served under /app, which the root redirects to) and the SDK bundles are embedded. The body is captured rather than piped into grep: `grep -q` exits on its first match, closing the pipe while curl is still writing the rest of the page, and pipefail then fails the step on curl's exit 23 ("Failed writing body") even though the check itself passed.
+          grep -qi '<!doctype html>' <<<"$(curl -fsS http://localhost:3000/app/)"
           test "$(curl -fsS -o /dev/null -w '%{redirect_url}' http://localhost:3000/)" = "http://localhost:3000/app/"
           curl -fsS -o /dev/null http://localhost:3000/js/forma.umd.cjs
           curl -fsS -o /dev/null http://localhost:3000/js/forma.umd.js
@@ -389,7 +389,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
