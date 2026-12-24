@@ -24,6 +24,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+      # Signs in to Depot.
+      id-token: write
     env:
       # Monotonic, so a retried run republishes the same version from the same commit rather than minting a new one. Versions are 0.2.<run>; the retired Next.js release used 0.1.<run>, so no version names two builds.
       VERSION: 0.2.${{ github.run_number }}
@@ -58,6 +60,10 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Depot builds the images on a remote builder that keeps its layer cache between runs. The job signs in with its OIDC token, so there is no Depot secret. A run that cannot reach Depot (for example at the usage cap) builds with the buildx builder above instead.
+      - name: Set up Depot
+        uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1
+
       # Before anything is pushed: a version is immutable. A rerun of the same run number may republish it from the commit it first published, and nothing else may overwrite it.
       - name: Refuse to overwrite a published version
         shell: bash
@@ -76,17 +82,17 @@ jobs:
             fi
           fi
 
-      # Both build stages run on the runner's own platform and Go cross-compiles, so the arm64 image needs no emulation.
+      # Both build stages run on linux/amd64 (`build-platform`) and Go cross-compiles, so the arm64 image needs no emulation.
       - name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: depot/build-push-action@0f27be7c41d76663a98518dfe68f1c46582242c4 # v1
         with:
+          project: ${{ vars.DEPOT_PROJECT_ID }}
+          build-platform: linux/amd64
+          buildx-fallback: true
           context: .
           file: ./deploy/docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          # The layers this push builds seed the next release's build of this image. A pull request's cache can read its base branch's, so a workflow that builds this Dockerfile with `cache-from: type=gha,scope=forma-image` would reuse them too; none does yet. mode=max keeps the web and server stages too, which is where the time goes; only layers are exported, not the contents of RUN --mount=type=cache.
-          cache-from: type=gha,scope=forma-image
-          cache-to: type=gha,mode=max,scope=forma-image
           # Stamped into the binary (buildinfo.Version), so telemetry, Sentry and the usage report name the release.
           build-args: |
             VERSION=${{ env.VERSION }}
@@ -198,6 +204,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Signs in to Depot.
+      id-token: write
     env:
       VERSION: 0.2.${{ github.run_number }}
       WEBSITE_IMAGE: ghcr.io/yldm-ai/forma-website
@@ -224,14 +232,19 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Depot builds the images on a remote builder that keeps its layer cache between runs. The job signs in with its OIDC token, so there is no Depot secret. A run that cannot reach Depot (for example at the usage cap) builds with the buildx builder above instead.
+      - name: Set up Depot
+        uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1
+
       - name: Build and push the website
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: depot/build-push-action@0f27be7c41d76663a98518dfe68f1c46582242c4 # v1
         with:
+          project: ${{ vars.DEPOT_PROJECT_ID }}
+          build-platform: linux/amd64
+          buildx-fallback: true
           context: .
           file: ./apps/website/Dockerfile
           push: true
-          cache-from: type=gha,scope=forma-website
-          cache-to: type=gha,mode=max,scope=forma-website
           tags: |
             ${{ env.WEBSITE_IMAGE }}:${{ env.VERSION }}
             ${{ env.WEBSITE_IMAGE }}:sha-${{ github.sha }}
