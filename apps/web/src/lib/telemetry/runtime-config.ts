@@ -1,4 +1,4 @@
-// The browser's telemetry settings. The Go server writes them into index.html from SENTRY_DSN, SENTRY_ENVIRONMENT and POSTHOG_KEY (apps/server/internal/webui/webui.go, withRuntimeConfig), as forma2's root layout did, so one build serves every deployment. An install without them gets neither global, and neither SDK is downloaded.
+// The browser's telemetry settings. The Go server writes them into index.html from SENTRY_DSN, SENTRY_ENVIRONMENT, SENTRY_BROWSER_ENABLED and POSTHOG_KEY (apps/server/internal/webui/webui.go, withRuntimeConfig), as forma2's root layout did, so one build serves every deployment. An install without them gets neither global, and neither SDK is downloaded.
 
 /** forma2's TSentryClientRuntimeConfig. */
 export interface SentryClientConfig {
@@ -21,7 +21,7 @@ declare global {
   }
 }
 
-/** The Sentry settings, when the server configured a DSN. */
+/** The Sentry settings, when the server configured a DSN and shares it with the browser. */
 export const sentryClientConfig = (): SentryClientConfig | undefined => {
   const config = window.__formaSentryClientConfig;
   return config?.dsn ? config : undefined;

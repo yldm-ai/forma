@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"net/url"
@@ -643,7 +644,7 @@ func TestTelemetryDefaultsAreOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	tc := cfg.Telemetry
-	if tc.OTelEnabled() || tc.SentryDSN != "" || tc.PostHogKey != "" || tc.UsageReportEnabled {
+	if tc.OTelEnabled() || tc.SentryDSN != "" || tc.SentryInBrowser() || tc.PostHogKey != "" || tc.UsageReportEnabled {
 		t.Errorf("telemetry = %+v, want everything off by default", tc)
 	}
 	if tc.ServiceName != "forma" || tc.PrometheusPort != 9464 || tc.TracesSampler != "always_on" || tc.DeploymentEnvironment() != "production" {
@@ -671,6 +672,7 @@ func TestTelemetryConfig(t *testing.T) {
 		"PROMETHEUS_EXPORTER_PORT":    "0",
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318",
 		"SENTRY_DSN":                  "not a dsn",
+		"SENTRY_BROWSER_ENABLED":      "false",
 		"TELEMETRY_ENABLED":           "yes",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -678,6 +680,38 @@ func TestTelemetryConfig(t *testing.T) {
 			t.Setenv(name, value)
 			if _, err := Load(); err == nil {
 				t.Errorf("%s=%q was accepted", name, value)
+			}
+		})
+	}
+}
+
+// The admin UI shares the server's Sentry project unless SENTRY_BROWSER_ENABLED is 0; the server reports either way.
+func TestSentryInBrowser(t *testing.T) {
+	for _, tc := range []struct {
+		dsn, browser string
+		want         bool
+	}{
+		{"", "", false},
+		{"", "1", false},
+		{"https://public@o0.ingest.sentry.io/1", "", true},
+		{"https://public@o0.ingest.sentry.io/1", "1", true},
+		{"https://public@o0.ingest.sentry.io/1", "0", false},
+	} {
+		t.Run(fmt.Sprintf("SENTRY_DSN=%s SENTRY_BROWSER_ENABLED=%s", tc.dsn, tc.browser), func(t *testing.T) {
+			setRequired(t)
+			t.Setenv("SENTRY_DSN", tc.dsn)
+			if tc.browser != "" {
+				t.Setenv("SENTRY_BROWSER_ENABLED", tc.browser)
+			}
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.Telemetry.SentryInBrowser(); got != tc.want {
+				t.Errorf("SentryInBrowser() = %t, want %t", got, tc.want)
+			}
+			if cfg.Telemetry.SentryDSN != tc.dsn {
+				t.Errorf("the server's DSN = %q, want %q", cfg.Telemetry.SentryDSN, tc.dsn)
 			}
 		})
 	}

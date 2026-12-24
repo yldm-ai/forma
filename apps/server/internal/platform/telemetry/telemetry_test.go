@@ -3,16 +3,25 @@ package telemetry
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.opentelemetry.io/otel"
@@ -218,37 +227,192 @@ func TestPoolMetrics(t *testing.T) {
 	}
 }
 
-// TestSentryEventsAreScrubbed sends an event whose scope carries a request and a user through forma2's client options: what reaches the transport has neither.
-func TestSentryEventsAreScrubbed(t *testing.T) {
-	transport := &sentry.MockTransport{}
-	opts := sentryOptions(config.TelemetryConfig{SentryDSN: "https://public@o0.ingest.sentry.io/1", SentryEnvironment: "staging"})
-	opts.Transport = transport
+// sentryProject is a fake Sentry the process's hub reports to with the server's own options, through the SDK's real transport. raw is everything it was sent, as it was on the wire.
+func sentryProject(t *testing.T) (raw func() string, events func() []sentryEvent) {
+	t.Helper()
+	var (
+		mu   sync.Mutex
+		wire strings.Builder
+	)
+	project := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		wire.Write(body)
+		wire.WriteByte('\n')
+	}))
+	t.Cleanup(project.Close)
+
+	opts := sentryOptions(config.TelemetryConfig{SentryDSN: strings.Replace(project.URL, "http://", "http://public@", 1) + "/1", SentryEnvironment: "staging"})
+	opts.Transport = sentry.NewHTTPSyncTransport()
 	client, err := sentry.NewClient(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
+	hub := sentry.CurrentHub()
+	previous := hub.Client()
+	hub.BindClient(client)
+	t.Cleanup(func() { hub.BindClient(previous) })
+
+	raw = func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return wire.String()
+	}
+	return raw, func() []sentryEvent {
+		var out []sentryEvent
+		for line := range strings.Lines(raw()) {
+			if !strings.Contains(line, `"exception"`) {
+				continue
+			}
+			var e sentryEvent
+			if err := json.Unmarshal([]byte(line), &e); err != nil {
+				t.Fatalf("event %s: %v", line, err)
+			}
+			out = append(out, e)
+		}
+		return out
+	}
+}
+
+type sentryEvent struct {
+	Environment string            `json:"environment"`
+	ServerName  string            `json:"server_name"`
+	Tags        map[string]string `json:"tags"`
+	Exception   []struct {
+		Type       string `json:"type"`
+		Value      string `json:"value"`
+		Stacktrace struct {
+			Frames []struct {
+				Function string `json:"function"`
+			} `json:"frames"`
+		} `json:"stacktrace"`
+	} `json:"exception"`
+}
+
+// TestSentryReportsHoldNoPersonalData fails requests in the ways the server fails, with an answer, an address and tokens planted in the request, its request id and the errors' text, and reads what Sentry is sent: none of it, and still enough to find the failure.
+func TestSentryReportsHoldNoPersonalData(t *testing.T) {
+	raw, events := sentryProject(t)
+	r := httpserver.NewEngine(config.Config{}, discardLog())
+	r.POST("/api/v1/client/:environmentId/responses", func(c *gin.Context) {
+		_ = c.Error(fmt.Errorf("save the answer my-private-answer: %w", &pgconn.PgError{Severity: "ERROR", Code: "22P02", Message: `invalid input syntax for type uuid: "my-private-answer"`, Detail: "jane@example.com"}))
+		c.Status(http.StatusInternalServerError)
+	})
+	r.POST("/invite", func(c *gin.Context) {
+		_ = c.Error(errors.Join(errors.New("550 mailbox jane@example.com unavailable"), &url.Error{Op: "Post", URL: "https://mail.example.com/?token=secret-token", Err: io.ErrUnexpectedEOF}))
+		c.Status(http.StatusInternalServerError)
+	})
+	r.POST("/c/:token", func(*gin.Context) { panic("cannot render my-private-answer") })
+	r.POST("/s/:surveyId", func(*gin.Context) {
+		_ = strings.Fields("")[0]
+	})
+
+	paths := []string{"/api/v1/client/secret-environment/responses", "/invite", "/c/secret-token", "/s/secret-survey"}
+	for i, path := range paths {
+		req := httptest.NewRequest(http.MethodPost, path+"?email=jane@example.com", strings.NewReader(`{"answer":"my-private-answer"}`))
+		req.RemoteAddr = "203.0.113.7:51234"
+		req.Header.Set("Authorization", "Bearer secret-token")
+		req.Header.Set("Cookie", "session=secret-session")
+		req.Header.Set("User-Agent", "JaneBrowser")
+		req.Header.Set("X-Request-Id", []string{"req-1", "jane@example.com", "req-3", "req-4"}[i])
+		r.ServeHTTP(httptest.NewRecorder(), req)
+	}
+
+	hostname, _ := os.Hostname()
+	for _, planted := range []string{"private", "jane", "secret", "203.0.113.7", "JaneBrowser", "mailbox", hostname} {
+		if planted != "" && strings.Contains(raw(), planted) {
+			t.Errorf("Sentry was sent %q:\n%s", planted, raw())
+		}
+	}
+	got := events()
+	if len(got) != len(paths) {
+		t.Fatalf("sent %d events, want %d", len(got), len(paths))
+	}
+	for i, want := range []struct{ errorType, value, requestID string }{
+		{"*pgconn.PgError", "POST /api/v1/client/:environmentId/responses SQLSTATE 22P02", "req-1"},
+		{"*url.Error", "POST /invite", ""},
+		{"error", "POST /c/:token", "req-3"},
+		{"runtime.boundsError", "POST /s/:surveyId runtime error: index out of range [0] with length 0", "req-4"},
+	} {
+		e := got[i]
+		if len(e.Exception) != 1 || e.Exception[0].Type != want.errorType || e.Exception[0].Value != want.value {
+			t.Errorf("event %d exception = %+v, want %s: %s", i, e.Exception, want.errorType, want.value)
+			continue
+		}
+		if len(e.Exception[0].Stacktrace.Frames) == 0 {
+			t.Errorf("event %d has no stack", i)
+		}
+		if e.Tags["correlationId"] != want.requestID || e.Tags["status"] != "500" {
+			t.Errorf("event %d tags = %v, want request id %q and status 500", i, e.Tags, want.requestID)
+		}
+		if e.Environment != "staging" || e.ServerName != "forma" {
+			t.Errorf("event %d environment %q, server name %q", i, e.Environment, e.ServerName)
+		}
+	}
+}
+
+// TestSentryEventsAreScrubbed: whatever a later change or a new version of the SDK puts on an event, the client's options drop it.
+func TestSentryEventsAreScrubbed(t *testing.T) {
+	opts := sentryOptions(config.TelemetryConfig{SentryDSN: "https://public@o0.ingest.sentry.io/1", SentryEnvironment: "staging"})
 	if dc := opts.DataCollection; dc == nil || dc.UserInfo.Or(true) || dc.Cookies.Mode != sentry.CollectionOff || len(dc.HTTPBodies) != 0 || opts.TracesSampleRate != 0 || !opts.DisableClientReports || opts.Release != "" {
 		t.Errorf("options = %+v, want no default PII, no tracing, no client reports and no release on a development build", opts)
 	}
-	hub := sentry.NewHub(client, sentry.NewScope())
-	hub.WithScope(func(scope *sentry.Scope) {
-		req := httptest.NewRequest(http.MethodPost, "/c/secret-token?answer=private", strings.NewReader(`{"answer":"private"}`))
-		req.Header.Set("Authorization", "Bearer secret")
-		scope.SetRequest(req)
-		scope.SetUser(sentry.User{Email: "jane@example.com", IPAddress: "203.0.113.7"})
-		hub.CaptureException(errors.New("boom"))
+	e := opts.BeforeSend(&sentry.Event{
+		Message:     "jane@example.com",
+		User:        sentry.User{Email: "jane@example.com", IPAddress: "203.0.113.7"},
+		Request:     &sentry.Request{URL: "https://forma.example.com/c/secret-token"},
+		Breadcrumbs: []*sentry.Breadcrumb{{Message: "my-private-answer"}},
+		Contexts:    map[string]sentry.Context{"answer": {"value": "my-private-answer"}},
+		Attachments: []*sentry.Attachment{{Filename: "answers.csv"}},
+		Exception:   []sentry.Exception{{Type: "*mail.Error", Value: "jane@example.com"}, {Type: "*fmt.wrapError", Value: "send to jane@example.com"}},
+	}, nil)
+	if e.Message != "" || !e.User.IsEmpty() || e.Request != nil || e.Breadcrumbs != nil || e.Contexts != nil || e.Attachments != nil {
+		t.Errorf("event kept personal data: %+v", e)
+	}
+	if len(e.Exception) != 1 || e.Exception[0].Type != "*mail.Error" || e.Exception[0].Value != "" {
+		t.Errorf("exception = %+v, want the error's type alone", e.Exception)
+	}
+}
+
+// TestSentryReportsAKindOfErrorOncePerInterval: an outage that fails every request sends one report per route and kind of error every five minutes, whatever else differs between the requests.
+func TestSentryReportsAKindOfErrorOncePerInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		send := sentryOptions(config.TelemetryConfig{}).BeforeSend
+		reported := func(tags map[string]string, err error) bool {
+			e := sentry.NewEvent()
+			e.Tags = maps.Clone(tags)
+			e.SetException(err, 10)
+			return send(e, &sentry.EventHint{OriginalException: err}) != nil
+		}
+		surveys := map[string]string{"path": "/api/v3/surveys", "correlationId": "req-1"}
+		refused := func(text string) error { return fmt.Errorf("%s: %w", text, &pgconn.PgError{Code: "53300"}) }
+
+		if !reported(surveys, refused("first")) {
+			t.Fatal("the first error was not reported")
+		}
+		time.Sleep(sentryReportInterval - time.Second)
+		if reported(map[string]string{"path": "/api/v3/surveys", "correlationId": "req-2"}, refused("second")) {
+			t.Error("the same kind of error was reported again within the interval")
+		}
+		for name, other := range map[string]struct {
+			tags map[string]string
+			err  error
+		}{
+			"route":      {map[string]string{"path": "/api/v3/responses"}, refused("first")},
+			"job":        {map[string]string{"job": "webhook.deliver"}, refused("first")},
+			"SQLSTATE":   {surveys, fmt.Errorf("first: %w", &pgconn.PgError{Code: "57014"})},
+			"error type": {surveys, io.ErrUnexpectedEOF},
+		} {
+			if !reported(other.tags, other.err) {
+				t.Errorf("an error of another %s was not reported", name)
+			}
+		}
+		// The interval runs from the last report, not from the last error.
+		time.Sleep(time.Second)
+		if !reported(surveys, refused("third")) {
+			t.Error("the error was not reported again after the interval")
+		}
 	})
-	events := transport.Events()
-	if len(events) != 1 {
-		t.Fatalf("sent %d events, want 1", len(events))
-	}
-	e := events[0]
-	if e.Request != nil || e.User.Email != "" || e.User.IPAddress != "" {
-		t.Errorf("event kept the request %+v or the user %+v", e.Request, e.User)
-	}
-	if e.Environment != "staging" {
-		t.Errorf("environment = %q, want SENTRY_ENVIRONMENT", e.Environment)
-	}
 }
 
 // collectHTTPDurations runs requests through an engine built as the server builds it, with the middleware recording into a manual reader, and returns the data points of http.server.request.duration.

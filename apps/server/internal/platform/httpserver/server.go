@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -258,15 +259,17 @@ func routeOf(c *gin.Context) string {
 // apiVersionPattern reads the API version off a path, forma2's getApiVersionFromPath.
 var apiVersionPattern = regexp.MustCompile(`^/api/(v[123])(?:/|$)`)
 
-// reportServerErrors is forma2's API error reporter: a request answered with a 5xx is reported to Sentry, when Sentry is set up, with the error a handler recorded or, without one, forma2's synthetic "API <version> error, id: <request id>". Panics are reported by recovery instead, with their stack.
+// reportServerErrors is forma2's API error reporter: a request answered with a 500 is reported to Sentry, when Sentry is set up, with the error a handler recorded or, without one, forma2's synthetic "API <version> error, id: <request id>". Panics are reported by recovery instead, with their stack. The other 5xx are answers a handler chose: a failed readiness probe, a feature that is not configured, a provider that refused. A request its client gave up on fails for that reason alone, so it is not reported either.
 func reportServerErrors() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
 		status := c.Writer.Status()
-		if status < http.StatusInternalServerError {
+		if status != http.StatusInternalServerError || errors.Is(c.Request.Context().Err(), context.Canceled) {
 			return
 		}
 		withErrorScope(c, status, func(hub *sentry.Hub) {
+			// Every one of these is captured from this line, so by their stacks they would all be one issue; the route tells them apart. A panic's stack holds where it happened.
+			hub.Scope().SetFingerprint([]string{"{{ default }}", c.Request.Method, routeOf(c)})
 			err := c.Errors.Last()
 			if err != nil {
 				hub.CaptureException(err.Err)
@@ -282,7 +285,7 @@ func reportServerErrors() gin.HandlerFunc {
 	}
 }
 
-// withErrorScope reports to Sentry, when it is set up, in a scope tagged as forma2 tagged API errors. The path is the route pattern, never the raw path, which can carry a token.
+// withErrorScope reports to Sentry, when it is set up, in a scope tagged as forma2 tagged API errors, plus the status. The path is the route pattern, never the raw path, which can carry a token. The error may quote anything: the client's BeforeSend (telemetry.scrubSentryEvent) reduces it to its types before it is sent.
 func withErrorScope(c *gin.Context, status int, report func(hub *sentry.Hub)) {
 	hub := sentry.CurrentHub()
 	if hub.Client() == nil {
@@ -292,8 +295,7 @@ func withErrorScope(c *gin.Context, status int, report func(hub *sentry.Hub)) {
 	version := apiVersion(c.Request.URL.Path)
 	hub.WithScope(func(scope *sentry.Scope) {
 		scope.SetLevel(sentry.LevelError)
-		scope.SetTags(map[string]string{"apiVersion": version, "correlationId": RequestID(c), "method": c.Request.Method, "path": routeOf(c)})
-		scope.SetContext("apiRequest", sentry.Context{"apiVersion": version, "correlationId": RequestID(c), "method": c.Request.Method, "path": routeOf(c), "status": status})
+		scope.SetTags(map[string]string{"apiVersion": version, "correlationId": RequestID(c), "method": c.Request.Method, "path": routeOf(c), "status": strconv.Itoa(status)})
 		report(hub)
 	})
 }

@@ -279,6 +279,7 @@ func TestAppPolicyFollowsTheConfiguration(t *testing.T) {
 
 	var cfg config.Config
 	cfg.Telemetry.SentryDSN = "https://public@o0.ingest.sentry.io/1"
+	cfg.Telemetry.SentryBrowserEnabled = true
 	cfg.Telemetry.PostHogKey = "phc_key"
 	cfg.TurnstileSiteKey, cfg.TurnstileSecretKey = "site", "secret"
 	cfg.Plain.AppID = "liveChatApp_1"
@@ -362,6 +363,7 @@ func TestRuntimeConfigIsWrittenIntoThePage(t *testing.T) {
 	var cfg config.Config
 	cfg.Telemetry.SentryDSN = "https://public@o0.ingest.sentry.io/1?x=</script><script>alert(1)</script>"
 	cfg.Telemetry.SentryEnvironment = "staging"
+	cfg.Telemetry.SentryBrowserEnabled = true
 	cfg.Telemetry.PostHogKey = "phc_key"
 	got := string(withRuntimeConfig(index, cfg))
 	for _, want := range []string{
@@ -374,6 +376,67 @@ func TestRuntimeConfigIsWrittenIntoThePage(t *testing.T) {
 	}
 	if strings.Count(got, "</script>") != 1 {
 		t.Errorf("a configured value closed the script element: %s", got)
+	}
+}
+
+// SENTRY_BROWSER_ENABLED decides whether the page carries the server's DSN, and the document's Content-Security-Policy follows it: the page's configuration script is allowed by the hash of what it holds, and a page without one allows no inline script at all.
+func TestSentryReachesTheBrowserOnlyWhenEnabled(t *testing.T) {
+	const page = "<html><head></head><body></body></html>"
+	// load is the page and the policy it is served under.
+	load := func(t *testing.T, cfg config.Config) (body, policy string) {
+		t.Helper()
+		h, err := NewFromFS(fstest.MapFS{"index.html": {Data: []byte(page)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// As New does with the embedded build.
+		h.index, h.policy = withRuntimeConfig(h.index, cfg), appPolicy(cfg)
+		r := httpserver.NewEngine(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		h.Register(r)
+		rec := get(r, http.MethodGet, "/app/")
+		return rec.Body.String(), rec.Header().Get("Content-Security-Policy")
+	}
+	hashOf := func(script string) string {
+		sum := sha256.Sum256([]byte(script))
+		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	}
+	const (
+		sentryScript  = `window.__formaSentryClientConfig={"dsn":"https://public@o0.ingest.sentry.io/1"};`
+		postHogScript = `window.__formaPostHogConfig={"key":"phc_key","apiHost":"/ingest","uiHost":"https://eu.i.posthog.com"};`
+	)
+	for _, tc := range []struct {
+		name    string
+		browser bool
+		postHog string
+		script  string
+	}{
+		{"on", true, "", sentryScript},
+		{"off", false, "", ""},
+		{"on beside PostHog", true, "phc_key", sentryScript + postHogScript},
+		{"off beside PostHog", false, "phc_key", postHogScript},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var cfg config.Config
+			cfg.Telemetry.SentryDSN = "https://public@o0.ingest.sentry.io/1"
+			cfg.Telemetry.SentryBrowserEnabled = tc.browser
+			cfg.Telemetry.PostHogKey = tc.postHog
+			body, policy := load(t, cfg)
+
+			want := page
+			if tc.script != "" {
+				want = strings.Replace(page, "</head>", `<script id="forma-runtime-config">`+tc.script+"</script></head>", 1)
+			}
+			if body != want {
+				t.Errorf("page = %s, want %s", body, want)
+			}
+			if tc.script == "" {
+				if strings.Contains(policy, "'sha256-") {
+					t.Errorf("policy = %s, want no inline script allowed", policy)
+				}
+			} else if !strings.Contains(policy, hashOf(tc.script)) || strings.Count(policy, "'sha256-") != 1 {
+				t.Errorf("policy = %s, want only the page's script allowed, by %s", policy, hashOf(tc.script))
+			}
+		})
 	}
 }
 
