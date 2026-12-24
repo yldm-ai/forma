@@ -37,6 +37,8 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      # Signs in to Depot.
+      id-token: write
     env:
       IMAGE: forma-test:${{ github.sha }}
       # Placeholders by definition: nothing here protects data.
@@ -76,6 +78,10 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Depot builds the images on a remote builder that keeps its layer cache between runs. The job signs in with its OIDC token, so there is no Depot secret. A run that cannot reach Depot (a pull request from a fork, or the usage cap) builds with the buildx builder above instead.
+      - name: Set up Depot
+        uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1
+
       - name: Verify Valkey Image Platforms
         shell: bash
         env:
@@ -94,21 +100,25 @@ jobs:
             any(.manifests[]; .platform.os == "linux" and .platform.architecture == "arm64")
           ' <<<"$manifest"
 
-      # The release publishes linux/amd64 and linux/arm64. Both build stages run natively and Go cross-compiles, so this costs one extra link, and the next step reuses every other layer from the builder's cache. The layers also go to the Actions cache, so a change to the server alone reuses the web stage of the last run; the RUN cache mounts (pnpm store, Go modules and build cache) are not exported, only layers are.
+      # The release publishes linux/amd64 and linux/arm64. Both build stages run on linux/amd64 (`build-platform`) and Go cross-compiles, so this costs one extra link, and the next step reuses every other layer from the builder's cache. Depot keeps the layers and the RUN cache mounts (pnpm store, Go modules and build cache), so a change to the server alone reuses the web stage of the last run.
       - name: Build for every released platform
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: depot/build-push-action@0f27be7c41d76663a98518dfe68f1c46582242c4 # v1
         with:
+          project: ${{ vars.DEPOT_PROJECT_ID }}
+          build-platform: linux/amd64
+          buildx-fallback: true
           context: .
           file: ./deploy/docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: false
           provenance: false
-          cache-from: type=gha,scope=forma-image
-          cache-to: type=gha,mode=max,scope=forma-image
 
       - name: Build Docker Image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: depot/build-push-action@0f27be7c41d76663a98518dfe68f1c46582242c4 # v1
         with:
+          project: ${{ vars.DEPOT_PROJECT_ID }}
+          build-platform: linux/amd64
+          buildx-fallback: true
           context: .
           file: ./deploy/docker/Dockerfile
           push: false
@@ -384,6 +394,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      # Signs in to Depot.
+      id-token: write
     env:
       IMAGE: forma-website-test:${{ github.sha }}
 
@@ -401,17 +413,22 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Depot builds the images on a remote builder that keeps its layer cache between runs. The job signs in with its OIDC token, so there is no Depot secret. A run that cannot reach Depot (a pull request from a fork, or the usage cap) builds with the buildx builder above instead.
+      - name: Set up Depot
+        uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1
+
       - name: Build the website image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: depot/build-push-action@0f27be7c41d76663a98518dfe68f1c46582242c4 # v1
         with:
+          project: ${{ vars.DEPOT_PROJECT_ID }}
+          build-platform: linux/amd64
+          buildx-fallback: true
           context: .
           file: ./apps/website/Dockerfile
           push: false
           load: true
           tags: ${{ env.IMAGE }}
           provenance: false
-          cache-from: type=gha,scope=forma-website
-          cache-to: type=gha,mode=max,scope=forma-website
 
       - name: Serve and check the website
         shell: bash

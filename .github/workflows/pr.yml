@@ -347,6 +347,10 @@ jobs:
     name: Docker
     needs: changes
     if: needs.changes.outputs.docker == 'true' || needs.changes.outputs.website == 'true'
+    permissions:
+      contents: read
+      # The called workflow signs in to Depot with it.
+      id-token: write
     uses: ./.github/workflows/docker-build-validation.yml
     with:
       forma-image: ${{ needs.changes.outputs.docker == 'true' }}
