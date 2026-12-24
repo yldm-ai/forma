@@ -301,8 +301,7 @@ func TestSentryReportsHoldNoPersonalData(t *testing.T) {
 	})
 	r.POST("/c/:token", func(*gin.Context) { panic("cannot render my-private-answer") })
 	r.POST("/s/:surveyId", func(*gin.Context) {
-		var answers []string
-		_ = answers[len(answers)]
+		_ = strings.Fields("")[0]
 	})
 
 	paths := []string{"/api/v1/client/secret-environment/responses", "/invite", "/c/secret-token", "/s/secret-survey"}
