@@ -128,11 +128,11 @@ func withRuntimeConfig(index []byte, cfg config.Config) []byte {
 	return append(out, index[head:]...)
 }
 
-// runtimeConfigScript is the body of the SPA's runtime configuration script, empty when there is nothing to configure. Only what is configured is written: without SENTRY_DSN no DSN reaches the browser, without POSTHOG_KEY no key. JSON encoding escapes <, > and &, so no value can close the script element.
+// runtimeConfigScript is the body of the SPA's runtime configuration script, empty when there is nothing to configure. Only what is configured is written: without SENTRY_DSN, or with SENTRY_BROWSER_ENABLED=0, no DSN reaches the browser and the SPA never downloads the Sentry SDK; without POSTHOG_KEY no key. JSON encoding escapes <, > and &, so no value can close the script element.
 func runtimeConfigScript(cfg config.Config) []byte {
 	var script bytes.Buffer
-	if dsn := cfg.Telemetry.SentryDSN; dsn != "" {
-		c := sentryClientConfig{DSN: dsn, Environment: cfg.Telemetry.SentryEnvironment}
+	if cfg.Telemetry.SentryInBrowser() {
+		c := sentryClientConfig{DSN: cfg.Telemetry.SentryDSN, Environment: cfg.Telemetry.SentryEnvironment}
 		if buildinfo.Released() {
 			c.Release = buildinfo.Version
 		}

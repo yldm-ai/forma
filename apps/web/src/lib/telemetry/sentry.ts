@@ -4,7 +4,7 @@ import { ApiError } from "../api";
 import { maskSensitiveQuery, sentryClientConfig } from "./runtime-config";
 
 /**
- * Browser error reporting, forma2's init-client-sentry.ts with @sentry/react. It runs only where the server configured SENTRY_DSN, and only there is the SDK downloaded: it is imported dynamically, so an install without a DSN never loads it.
+ * Browser error reporting, forma2's init-client-sentry.ts with @sentry/react. It runs only where the server configured SENTRY_DSN and SENTRY_BROWSER_ENABLED is not 0, and only there is the SDK downloaded: it is imported dynamically, so an install without a DSN never loads it.
  *
  * The bootstrap awaits initSentry before the first render, so errors thrown while rendering are captured. The server writes the configuration into the page ahead of the bundle (module scripts run after the document is parsed), so forma2's late-assignment hook for a config that arrives after the bundle has no case to handle here.
  */

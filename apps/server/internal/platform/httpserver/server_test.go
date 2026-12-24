@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -246,7 +247,13 @@ func TestServerErrorsReachSentry(t *testing.T) {
 			t.Errorf("event %d level = %s, want error", i, e.Level)
 		}
 	}
-	if status := events[0].Contexts["apiRequest"]["status"]; status != http.StatusInternalServerError {
-		t.Errorf("apiRequest status = %v, want 500", status)
+	if status := events[0].Tags["status"]; status != "500" {
+		t.Errorf("status tag = %q, want 500", status)
+	}
+	if got, want := events[0].Fingerprint, []string{"{{ default }}", http.MethodGet, "/api/v1/management/responses/:responseId"}; !slices.Equal(got, want) {
+		t.Errorf("fingerprint = %v, want %v", got, want)
+	}
+	if got := events[2].Fingerprint; len(got) != 0 {
+		t.Errorf("a panic's fingerprint = %v, want Sentry's own grouping by its stack", got)
 	}
 }
