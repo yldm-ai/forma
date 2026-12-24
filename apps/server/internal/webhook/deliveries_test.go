@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	standardwebhooks "github.com/standard-webhooks/standard-webhooks/libraries/go"
 
 	"github.com/yldm-tech/forma/apps/server/internal/platform/config"
+	"github.com/yldm-tech/forma/apps/server/internal/platform/jobs"
 	"github.com/yldm-tech/forma/apps/server/internal/platform/ssrf"
 )
 
@@ -120,8 +122,10 @@ func TestDeliveryLogAndResend(t *testing.T) {
 		t.Fatalf("health while retrying = %+v", h)
 	}
 
-	if err := e.work(w, args, deliveryAttempts); err == nil {
-		t.Fatal("the last attempt must fail")
+	// The endpoint's failure is the customer's: it ends the delivery without a report to Sentry.
+	var expected *jobs.ExpectedError
+	if err := e.work(w, args, deliveryAttempts); !errors.As(err, &expected) {
+		t.Fatal("the last attempt must fail as the endpoint's own failure")
 	}
 	d = e.deliveryLog(owner, hook)[0]
 	if d.Status != DeliveryFailed || d.Attempts != 2 || d.NextAttemptAt != nil {

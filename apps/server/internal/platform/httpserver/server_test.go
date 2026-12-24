@@ -2,12 +2,14 @@ package httpserver
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -199,7 +201,7 @@ func TestSetDocumentPolicyNeedsTheSecurityHeaders(t *testing.T) {
 	}
 }
 
-// TestServerErrorsReachSentry: a 5xx is reported once with the error a handler recorded, a 5xx without one with forma2's synthetic error, a panic with its value, and a 4xx not at all. Tags carry the route pattern and the request id, never the raw path.
+// TestServerErrorsReachSentry: a 500 is reported once with the error a handler recorded, a 500 without one with forma2's synthetic error, and a panic with its value. A 4xx, a failed readiness probe, a provider's refusal and a request its client gave up on are not reported. Tags carry the route pattern and the request id, never the raw path.
 func TestServerErrorsReachSentry(t *testing.T) {
 	transport := &sentry.MockTransport{}
 	client, err := sentry.NewClient(sentry.ClientOptions{Dsn: "https://public@o0.ingest.sentry.io/1", Transport: transport})
@@ -216,23 +218,31 @@ func TestServerErrorsReachSentry(t *testing.T) {
 		_ = c.Error(errors.New("load response: connection refused"))
 		c.Status(http.StatusInternalServerError)
 	})
-	r.GET("/api/v2/health", func(c *gin.Context) { c.Status(http.StatusServiceUnavailable) })
+	r.GET("/api/v2/me", func(c *gin.Context) { c.Status(http.StatusInternalServerError) })
+	r.GET("/health/ready", func(c *gin.Context) { c.Status(http.StatusServiceUnavailable) })
+	r.GET("/api/app/integrations", func(c *gin.Context) {
+		_ = c.Error(errors.New("the provider refused"))
+		c.Status(http.StatusBadGateway)
+	})
 	r.GET("/s/:surveyId", func(*gin.Context) { panic("render failed") })
 	r.GET("/api/v3/surveys", func(c *gin.Context) { c.Status(http.StatusForbidden) })
 
-	for _, path := range []string{"/api/v1/management/responses/secret-id?token=abc", "/api/v2/health", "/s/survey-1", "/api/v3/surveys"} {
+	for _, path := range []string{"/api/v1/management/responses/secret-id?token=abc", "/api/v2/me", "/s/survey-1", "/api/v3/surveys", "/health/ready", "/api/app/integrations"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Header.Set(requestIDHeader, "req-"+strings.Split(path, "/")[2])
 		r.ServeHTTP(httptest.NewRecorder(), req)
 	}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(gone, http.MethodGet, "/api/v1/management/responses/secret-id", nil))
 
 	events := transport.Events()
 	if len(events) != 3 {
-		t.Fatalf("reported %d events, want 3 (the 403 is not reported)", len(events))
+		t.Fatalf("reported %d events, want 3: the recorded error, the synthetic one and the panic", len(events))
 	}
 	for i, want := range []struct{ version, path, message, id string }{
 		{"v1", "/api/v1/management/responses/:responseId", "load response: connection refused", "req-v1"},
-		{"v2", "/api/v2/health", "API V2 error, id: req-v2", "req-v2"},
+		{"v2", "/api/v2/me", "API V2 error, id: req-v2", "req-v2"},
 		{"unknown", "/s/:surveyId", "render failed", "req-survey-1"},
 	} {
 		e := events[i]
@@ -246,7 +256,13 @@ func TestServerErrorsReachSentry(t *testing.T) {
 			t.Errorf("event %d level = %s, want error", i, e.Level)
 		}
 	}
-	if status := events[0].Contexts["apiRequest"]["status"]; status != http.StatusInternalServerError {
-		t.Errorf("apiRequest status = %v, want 500", status)
+	if status := events[0].Tags["status"]; status != "500" {
+		t.Errorf("status tag = %q, want 500", status)
+	}
+	if got, want := events[0].Fingerprint, []string{"{{ default }}", http.MethodGet, "/api/v1/management/responses/:responseId"}; !slices.Equal(got, want) {
+		t.Errorf("fingerprint = %v, want %v", got, want)
+	}
+	if got := events[2].Fingerprint; len(got) != 0 {
+		t.Errorf("a panic's fingerprint = %v, want Sentry's own grouping by its stack", got)
 	}
 }

@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "zod": "catalog:",
-    "node-html-parser": "7.1.0"
+    "node-html-parser": "9.0.22"
   },
   "devDependencies": {
     "@forma/config-typescript": "workspace:*",

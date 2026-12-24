@@ -85,7 +85,7 @@ describe("the new-version notice", () => {
   test.each(["owner", "manager"])("a self-hosted %s is told about a newer release", async (role) => {
     await renderNavigation({ role });
     const link = (await screen.findByText(notice("v0.2.11"))).closest("a");
-    expect(link?.getAttribute("href")).toBe("https://github.com/yldm-tech/forma/releases");
+    expect(link?.getAttribute("href")).toBe("https://github.com/yldm-ai/forma/releases");
     expect(link?.getAttribute("target")).toBe("_blank");
   });
 

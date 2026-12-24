@@ -25,7 +25,7 @@ const stepScript = (yaml: string, name: string) => {
   return body.map((l) => l.slice(indent)).join("\n");
 };
 
-const REPO = "yldm-tech/forma";
+const REPO = "yldm-ai/forma";
 
 // Each stand-in appends one line per call to $CALLS: the tool, its arguments and the GH_TOKEN it ran with. The gh stand-in answers the git data API calls the step makes from the repository at $STUB_REPO, as GitHub would: trees and commits are written with git plumbing, and a ref update that is not a fast-forward is refused unless forced.
 const GH = `#!/usr/bin/env bash
@@ -176,7 +176,7 @@ const run = (stub: Record<string, string> = {}) => {
       GITHUB_STEP_SUMMARY: summary,
       STUB_REPO: repo,
       VERSION: "0.2.7",
-      IMAGE: "ghcr.io/yldm-tech/forma-server",
+      IMAGE: "ghcr.io/yldm-ai/forma-server",
       RELEASE_SHA: release,
       GH_REPO: REPO,
       GH_TOKEN: "job-token",
@@ -326,8 +326,8 @@ describe(`release.yml "${STEP}"`, () => {
   test("moves neither and fails while an anonymous client cannot pull the release, since self-hosters pull without credentials", () => {
     const { status, calls, stdout } = run({ STUB_PACKAGE_PRIVATE: "true" });
     expect(status).not.toBe(0);
-    expect(stdout).toContain("::error::An anonymous client cannot pull ghcr.io/yldm-tech/forma-server:0.2.7");
-    expect(stdout).toContain("https://github.com/orgs/yldm-tech/packages/container/forma-server/settings");
+    expect(stdout).toContain("::error::An anonymous client cannot pull ghcr.io/yldm-ai/forma-server:0.2.7");
+    expect(stdout).toContain("https://github.com/orgs/yldm-ai/packages/container/forma-server/settings");
     expect(stableSha()).toBe("");
     expect(calls.filter(writesGitData)).toEqual([]);
     expect(calls.filter(movesLatest)).toEqual([]);
@@ -340,7 +340,7 @@ describe(`release.yml "${STEP}"`, () => {
     const manifest = calls.findIndex(
       (call) =>
         call.startsWith("curl ") &&
-        call.includes("https://ghcr.io/v2/yldm-tech/forma-server/manifests/0.2.7") &&
+        call.includes("https://ghcr.io/v2/yldm-ai/forma-server/manifests/0.2.7") &&
         call.includes("Authorization: Bearer anonymous")
     );
     expect(manifest).toBeGreaterThanOrEqual(0);

@@ -139,7 +139,7 @@ var errUnknownKey = errors.New("token is signed with an unknown key")
 
 // VerifySignature checks a compact JWS against the keys and returns its payload. It is go-oidc's KeySet, so /api/mcp verifies against the table directly when MCP_OAUTH_JWKS_URL is unset.
 func (k *Keys) VerifySignature(ctx context.Context, token string) ([]byte, error) {
-	jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.EdDSA})
+	jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{jose.EdDSA})
 	if err != nil {
 		return nil, fmt.Errorf("parse token: %w", err)
 	}

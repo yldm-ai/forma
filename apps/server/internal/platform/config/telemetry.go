@@ -24,6 +24,8 @@ type TelemetryConfig struct {
 	// SentryDSN reports server errors (5xx answers and panics) to Sentry, and SentryEnvironment labels them.
 	SentryDSN         string `env:"SENTRY_DSN"`
 	SentryEnvironment string `env:"SENTRY_ENVIRONMENT"`
+	// SentryBrowserEnabled also hands SentryDSN to the admin UI, which then reports its own errors and records session replays (SentryInBrowser). 0 keeps Sentry to the server.
+	SentryBrowserEnabled bool `env:"SENTRY_BROWSER_ENABLED" envDefault:"1"`
 
 	// PostHogKey sends forma2's product analytics events to PostHog's EU cloud and serves the browser's PostHog requests through /ingest.
 	PostHogKey string `env:"POSTHOG_KEY"`
@@ -35,6 +37,11 @@ type TelemetryConfig struct {
 // OTelEnabled is when forma2 loaded OpenTelemetry at all: Prometheus metrics or an OTLP endpoint.
 func (t TelemetryConfig) OTelEnabled() bool {
 	return t.PrometheusEnabled || t.OTLPEndpoint != ""
+}
+
+// SentryInBrowser is when the admin UI gets the Sentry configuration: a DSN is set and SENTRY_BROWSER_ENABLED is not 0.
+func (t TelemetryConfig) SentryInBrowser() bool {
+	return t.SentryDSN != "" && t.SentryBrowserEnabled
 }
 
 // DeploymentEnvironment is the deployment.environment resource attribute.

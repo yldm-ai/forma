@@ -169,6 +169,7 @@ func (w *deliverWorker) Work(ctx context.Context, job *river.Job[DeliverArgs]) e
 		return river.JobCancel(err)
 	case final:
 		log.ErrorContext(ctx, "Webhook delivery failed; retries exhausted", "err", err)
+		return &jobs.ExpectedError{Err: err}
 	default:
 		log.WarnContext(ctx, "Webhook delivery failed; it will be retried", "err", err, "retry_in", retryDelay(job.Attempt).String())
 	}

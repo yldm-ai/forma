@@ -26,11 +26,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/yldm-tech/forma",
+    "url": "https://github.com/yldm-ai/forma",
     "directory": "packages/survey-ui"
   },
   "bugs": {
-    "url": "https://github.com/yldm-tech/forma/issues"
+    "url": "https://github.com/yldm-ai/forma/issues"
   },
   "sideEffects": [
     "**/*.css"
