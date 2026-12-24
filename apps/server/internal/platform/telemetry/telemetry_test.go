@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/gin-gonic/gin"
@@ -369,6 +372,47 @@ func TestSentryEventsAreScrubbed(t *testing.T) {
 	if len(e.Exception) != 1 || e.Exception[0].Type != "*mail.Error" || e.Exception[0].Value != "" {
 		t.Errorf("exception = %+v, want the error's type alone", e.Exception)
 	}
+}
+
+// TestSentryReportsAKindOfErrorOncePerInterval: an outage that fails every request sends one report per route and kind of error every five minutes, whatever else differs between the requests.
+func TestSentryReportsAKindOfErrorOncePerInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		send := sentryOptions(config.TelemetryConfig{}).BeforeSend
+		reported := func(tags map[string]string, err error) bool {
+			e := sentry.NewEvent()
+			e.Tags = maps.Clone(tags)
+			e.SetException(err, 10)
+			return send(e, &sentry.EventHint{OriginalException: err}) != nil
+		}
+		surveys := map[string]string{"path": "/api/v3/surveys", "correlationId": "req-1"}
+		refused := func(text string) error { return fmt.Errorf("%s: %w", text, &pgconn.PgError{Code: "53300"}) }
+
+		if !reported(surveys, refused("first")) {
+			t.Fatal("the first error was not reported")
+		}
+		time.Sleep(sentryReportInterval - time.Second)
+		if reported(map[string]string{"path": "/api/v3/surveys", "correlationId": "req-2"}, refused("second")) {
+			t.Error("the same kind of error was reported again within the interval")
+		}
+		for name, other := range map[string]struct {
+			tags map[string]string
+			err  error
+		}{
+			"route":      {map[string]string{"path": "/api/v3/responses"}, refused("first")},
+			"job":        {map[string]string{"job": "webhook.deliver"}, refused("first")},
+			"SQLSTATE":   {surveys, fmt.Errorf("first: %w", &pgconn.PgError{Code: "57014"})},
+			"error type": {surveys, io.ErrUnexpectedEOF},
+		} {
+			if !reported(other.tags, other.err) {
+				t.Errorf("an error of another %s was not reported", name)
+			}
+		}
+		// The interval runs from the last report, not from the last error.
+		time.Sleep(time.Second)
+		if !reported(surveys, refused("third")) {
+			t.Error("the error was not reported again after the interval")
+		}
+	})
 }
 
 // collectHTTPDurations runs requests through an engine built as the server builds it, with the middleware recording into a manual reader, and returns the data points of http.server.request.duration.

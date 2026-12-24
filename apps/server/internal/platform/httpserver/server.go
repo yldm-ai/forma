@@ -259,12 +259,12 @@ func routeOf(c *gin.Context) string {
 // apiVersionPattern reads the API version off a path, forma2's getApiVersionFromPath.
 var apiVersionPattern = regexp.MustCompile(`^/api/(v[123])(?:/|$)`)
 
-// reportServerErrors is forma2's API error reporter: a request answered with a 5xx is reported to Sentry, when Sentry is set up, with the error a handler recorded or, without one, forma2's synthetic "API <version> error, id: <request id>". Panics are reported by recovery instead, with their stack.
+// reportServerErrors is forma2's API error reporter: a request answered with a 500 is reported to Sentry, when Sentry is set up, with the error a handler recorded or, without one, forma2's synthetic "API <version> error, id: <request id>". Panics are reported by recovery instead, with their stack. The other 5xx are answers a handler chose: a failed readiness probe, a feature that is not configured, a provider that refused. A request its client gave up on fails for that reason alone, so it is not reported either.
 func reportServerErrors() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
 		status := c.Writer.Status()
-		if status < http.StatusInternalServerError {
+		if status != http.StatusInternalServerError || errors.Is(c.Request.Context().Err(), context.Canceled) {
 			return
 		}
 		withErrorScope(c, status, func(hub *sentry.Hub) {
