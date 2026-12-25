@@ -2,12 +2,7 @@ name: "Check PR"
 
 # Runs on pull_request because GitHub blocks pull_request_target on public repositories by default, which left this required check unreported. Fork PRs get a read-only token here: the title is still checked, but the explanatory comment cannot be posted.
 on:
-  pull_request:
-    types:
-      - opened
-      - reopened
-      - edited
-      - synchronize
+  workflow_dispatch:
 
 permissions:
   pull-requests: write

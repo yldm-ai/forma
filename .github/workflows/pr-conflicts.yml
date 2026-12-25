@@ -1,0 +1,33 @@
+name: PR conflicts
+
+# The only CI of this repository: keeps the `conflict` label on every open pull request that no longer merges into its base branch, and takes it off once it does again. A push to main can make any open pull request conflict, so it checks all of them.
+#
+# pull_request_target gives pull requests from forks a token that may set labels. Nothing here checks out or runs code of a pull request: the action only reads through the API whether GitHub can merge it.
+on:
+  push:
+    branches: [main]
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Conflict label
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: eps1lon/actions-label-merge-conflict@0273be72a0bbd58fcd71d0d6c02c209b50d1e5e1 # v3.1.0
+        with:
+          dirtyLabel: conflict
+          repoToken: ${{ github.token }}
+          # GitHub works out whether a pull request merges only when asked, so ask again while it does not know.
+          retryAfter: 10
+          retryMax: 30
